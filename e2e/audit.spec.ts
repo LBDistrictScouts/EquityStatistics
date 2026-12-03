@@ -83,13 +83,54 @@ test('the section form reopens on the saved section', async ({ page }) => {
     await expect(page.getByLabel('Select OSM Section Term')).toHaveValue('501');
 });
 
+// What the app sends for a member with no postcode in OSM: there is no selectedPostcode.
+const MEMBER = { memberId: 1, sectionId: 102, ageYears: 9, ageMonths: 2, otherPostcodes: [] };
+const SUBMISSION = {
+    groupId: 9,
+    groupName: '1st Testville',
+    sectionId: 102,
+    sectionName: 'Test Cubs',
+    sectionType: 'cubs',
+    userId: 3,
+    userName: 'Test Leader',
+    userEmail: 'leader@example.com',
+    submissionTimestamp: '2026-01-01T00:00:00.000Z',
+    members: [MEMBER],
+};
+
+test('the API accepts a member without a postcode', async ({ request }) => {
+    const before = await submissionKeys(request);
+    const response = await request.post(`${API}/submit`, { data: SUBMISSION });
+
+    expect(response.status()).toBe(200);
+    expect(await submissionKeys(request)).toHaveLength(before.length + 1);
+});
+
 test('the API rejects a submission that includes names', async ({ request }) => {
     const before = await submissionKeys(request);
     const response = await request.post(`${API}/submit`, {
-        data: { members: [{ memberId: 1, firstName: 'Ann' }] },
+        data: { ...SUBMISSION, members: [{ ...MEMBER, firstName: 'Ann' }] },
     });
 
     expect(response.status()).toBe(400);
+    expect(await submissionKeys(request)).toEqual(before);
+});
+
+test('the API rejects incomplete submissions', async ({ request }) => {
+    const before = await submissionKeys(request);
+    const without = (record: object, field: string) =>
+        Object.fromEntries(Object.entries(record).filter(([key]) => key !== field));
+    const incomplete = [
+        {},
+        { members: [{}] },
+        ...Object.keys(SUBMISSION).map((field) => without(SUBMISSION, field)),
+        ...Object.keys(MEMBER).map((field) => ({ ...SUBMISSION, members: [without(MEMBER, field)] })),
+    ];
+
+    for (const data of incomplete) {
+        const response = await request.post(`${API}/submit`, { data });
+        expect(response.status(), JSON.stringify(data)).toBe(400);
+    }
     expect(await submissionKeys(request)).toEqual(before);
 });
 

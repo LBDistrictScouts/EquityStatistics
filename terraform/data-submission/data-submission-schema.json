@@ -9,6 +9,7 @@
       "description": "The Member Record, anonymised with only minimal information.",
       "type": "object",
       "additionalProperties": false,
+      "required": ["memberId", "sectionId", "ageYears", "ageMonths", "otherPostcodes"],
       "properties": {
         "memberId": {
           "title": "Member ID",
@@ -32,7 +33,7 @@
         },
         "selectedPostcode": {
           "title": "Selected Postcode",
-          "description": "Extracted from the record to represent the best estimate of the postcode at which the member resides. Will also appear in the 'otherPostcodes' array.",
+          "description": "Extracted from the record to represent the best estimate of the postcode at which the member resides. Will also appear in the 'otherPostcodes' array. Missing when the record has no postcode.",
           "type": "string"
         },
         "otherPostcodes": {
@@ -49,6 +50,18 @@
   },
   "type": "object",
   "additionalProperties": false,
+  "required": [
+    "groupName",
+    "groupId",
+    "sectionName",
+    "sectionId",
+    "sectionType",
+    "userName",
+    "userEmail",
+    "userId",
+    "submissionTimestamp",
+    "members"
+  ],
   "properties": {
     "groupName": {
       "title": "Group Name",
