@@ -170,7 +170,9 @@ export async function processCode(): Promise<void> {
 
     console.log('Access Token Response', result)
     setAccessToken(result.access_token)
-    window.location.href = '/'
+    // A full reload, not a router navigation: osm-data.ts fetches the user's profile once, when it loads.
+    // replace() also keeps the URL with the used login code out of the browser's history.
+    window.location.replace('/')
 }
 
 type Constructor<T extends {} = {}> = new (...args: any[]) => T
