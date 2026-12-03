@@ -38,7 +38,13 @@ test('a leader logs in, reviews members and submits anonymised data', async ({ p
     await expect(page.getByText('Adult Fictional')).toHaveCount(0);
     await expect(page.getByText('Filtered out 1 Adults & Young Leaders.')).toBeVisible();
 
-    await page.getByRole('row', { name: 'Cat Fictional' }).getByRole('checkbox').uncheck();
+    const cat = page.getByRole('row', { name: 'Cat Fictional' }).getByRole('checkbox');
+    await expect(page.getByText('3 Records')).toBeVisible();
+    await cat.uncheck();
+    await expect(page.getByText('2 Records')).toBeVisible();
+    await cat.check();
+    await expect(page.getByText('3 Records')).toBeVisible();
+    await cat.uncheck();
     await expect(page.getByText('2 Records')).toBeVisible();
     await page.getByRole('button', { name: 'Send Data' }).click();
     await expect(page.getByText(/^File .+\.json saved successfully\.$/)).toBeVisible();
