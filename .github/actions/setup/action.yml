@@ -1,0 +1,23 @@
+name: Set up the repository
+description: Installs Node.js and the dependencies, including icons from the private Font Awesome registry.
+
+inputs:
+  fontawesome-token:
+    description: Token for the Font Awesome registry.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: .nvmrc
+
+    - name: Install dependencies
+      shell: bash
+      env:
+        FONTAWESOME_NPM_TOKEN: ${{ inputs.fontawesome-token }}
+      run: |
+        : "${FONTAWESOME_NPM_TOKEN:?Set the FONTAWESOME_NPM_TOKEN repository secret}"
+        corepack enable
+        yarn install --immutable

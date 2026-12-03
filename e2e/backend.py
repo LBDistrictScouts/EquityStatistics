@@ -20,14 +20,16 @@ from moto.awslambda.models import lambda_backends
 from moto.core import DEFAULT_ACCOUNT_ID
 from moto.server import ThreadedMotoServer
 
+import settings
 from fake_osm import FakeOsm
 from gateway import Gateway
+from settings import API_DOMAIN
 
 ROOT = Path(__file__).resolve().parent.parent
 WORK = ROOT / ".e2e"
 CERTIFICATE, KEY = WORK / "cert.pem", WORK / "key.pem"
 MOTO_URL = "http://localhost:4566"
-API_DOMAIN = "localhost:4444"
+SITE = ROOT / os.environ.get("E2E_SITE_DIR", ".e2e/site")
 
 
 def aws(service):
@@ -42,9 +44,10 @@ def deployed_zip(function_name):
 
 def make_certificate():
     """OSM and the API are https in production, and the module insists on it, so use a throwaway certificate."""
+    names = ",".join(f"DNS:{name}" for name in sorted(settings.HOSTNAMES | {"localhost"}))
     subprocess.run([
         "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "7", "-subj", "/CN=localhost",
-        "-addext", "subjectAltName=DNS:localhost", "-addext", "keyUsage=critical,digitalSignature,keyCertSign",
+        "-addext", f"subjectAltName={names}", "-addext", "keyUsage=critical,digitalSignature,keyCertSign",
         "-keyout", str(KEY), "-out", str(CERTIFICATE),
     ], check=True, capture_output=True)
     KEY.chmod(0o600)
@@ -63,7 +66,13 @@ def create_api_domain():
 def apply_terraform():
     (WORK / "terraform.tfstate").unlink(missing_ok=True)  # Moto starts empty, so earlier state is meaningless
     environment = {name: value for name, value in os.environ.items() if not name.startswith(("AWS_", "TF_"))}
-    environment["TF_DATA_DIR"] = str(WORK / "terraform")
+    environment |= {
+        "TF_DATA_DIR": str(WORK / "terraform"),
+        "TF_VAR_api_domain": API_DOMAIN,
+        "TF_VAR_api_base_path": settings.API_BASE_PATH,
+        "TF_VAR_site_origin": settings.SITE_ORIGIN,
+        "TF_VAR_osm_url": settings.OSM_ORIGIN,
+    }
     for command in (["init", "-input=false"], ["apply", "-auto-approve", "-input=false"]):
         result = subprocess.run(["terraform", f"-chdir={ROOT / 'e2e/terraform'}", *command, "-no-color"],
                                 env=environment, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -71,8 +80,15 @@ def apply_terraform():
             sys.exit(f"{result.stdout}\nterraform {command[0]} failed")
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # Browsers drop connections when they leave a page; only report real errors.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
 def serve(port, handler, tls=False):
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server = Server(("127.0.0.1", port), handler)
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(CERTIFICATE, KEY)
@@ -87,7 +103,10 @@ class Site(SimpleHTTPRequestHandler):
 
 def main():
     logging.getLogger("werkzeug").setLevel(logging.ERROR)  # Moto logs every request otherwise
+    if not (SITE / "index.html").is_file():
+        sys.exit(f"No built site in {SITE}")
     make_certificate()
+    settings.keep_osm_local()
     ThreadedMotoServer(ip_address="127.0.0.1", port=4566, verbose=False).start()
     create_api_domain()
     print("Applying the Terraform module to Moto...", flush=True)
@@ -95,10 +114,12 @@ def main():
 
     Gateway.aws, Gateway.deployed_zip = staticmethod(aws), staticmethod(deployed_zip)
     Gateway.domain, Gateway.moto_url, Gateway.certificate = API_DOMAIN, MOTO_URL, str(CERTIFICATE)
-    serve(4443, FakeOsm, tls=True)
-    serve(4444, Gateway, tls=True)
-    serve(3100, functools.partial(Site, directory=str(WORK / "site")))  # last: Playwright waits for this one
-    print("Ready: http://localhost:3100 (Ctrl-C to stop)", flush=True)
+    serve(settings.OSM_PORT, FakeOsm, tls=True)
+    serve(settings.API_PORT, Gateway, tls=True)
+    site_tls = settings.SITE_ORIGIN.startswith("https:")
+    site_handler = functools.partial(Site, directory=str(SITE))
+    serve(settings.SITE_PORT, site_handler, tls=site_tls)  # last: Playwright waits for this one
+    print(f"Ready: {'https' if site_tls else 'http'}://localhost:{settings.SITE_PORT} (Ctrl-C to stop)", flush=True)
 
     signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
     try:

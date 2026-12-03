@@ -1,6 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
-const API = 'https://localhost:4444/equity';
+const SITE_ORIGIN = new URL(process.env.NEXT_PUBLIC_REDIRECT_URI!).origin;
+// Requests made by the tests themselves go straight to the local gateway, whatever the site's hostnames are.
+const API = `https://localhost:4444${new URL(process.env.NEXT_PUBLIC_SUBMIT_URL!).pathname.replace(/\/submit$/, '')}`;
 const BUCKET = 'http://localhost:4566/e2e-equity-data';
 // The bucket is private. Moto wants to see a signature but doesn't verify it.
 const AS_OWNER = {
@@ -98,6 +100,6 @@ test('the API only allows browsers on the configured origins', async ({ request 
         return response.headers()['access-control-allow-origin'];
     };
 
-    expect(await allowedOrigin('http://localhost:3100')).toBe('http://localhost:3100');
+    expect(await allowedOrigin(SITE_ORIGIN)).toBe(SITE_ORIGIN);
     expect(await allowedOrigin('https://elsewhere.example')).toBeUndefined();
 });

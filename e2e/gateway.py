@@ -16,15 +16,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qsl, urlsplit
 
-# Runs one invocation in its own process, with only the deployed package and settings.
-RUNNER = """
-import importlib, json, sys
-sys.path.insert(0, sys.argv[1])
-module, function = sys.argv[2].rsplit(".", 1)
-result = getattr(importlib.import_module(module), function)(json.load(sys.stdin), None)
-with open(sys.argv[3], "w") as output:
-    json.dump(result, output)
-"""
+RUN_LAMBDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "run_lambda.py")
 
 
 class Gateway(BaseHTTPRequestHandler):
@@ -129,12 +121,13 @@ class Gateway(BaseHTTPRequestHandler):
         environment = {
             "PATH": os.environ["PATH"], "AWS_ENDPOINT_URL": self.moto_url, "AWS_DEFAULT_REGION": "eu-west-1",
             "AWS_ACCESS_KEY_ID": "testing", "AWS_SECRET_ACCESS_KEY": "testing", "SSL_CERT_FILE": self.certificate,
-        } | config.get("Environment", {}).get("Variables", {})
+        } | {name: value for name, value in os.environ.items() if name.startswith("NEXT_PUBLIC_")}  # for settings.py
+        environment |= config.get("Environment", {}).get("Variables", {})
 
         with tempfile.TemporaryDirectory() as directory:
             package, output = os.path.join(directory, "package"), os.path.join(directory, "output.json")
             zipfile.ZipFile(io.BytesIO(self.deployed_zip(config["FunctionName"]))).extractall(package)
-            subprocess.run([sys.executable, "-c", RUNNER, package, config["Handler"], output], env=environment,
+            subprocess.run([sys.executable, RUN_LAMBDA, package, config["Handler"], output], env=environment,
                            input=json.dumps(event), text=True, check=True, timeout=30, stdout=sys.stderr)
             with open(output) as file:
                 result = json.load(file)

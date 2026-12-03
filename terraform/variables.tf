@@ -113,3 +113,16 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "site_deploy" {
+  description = "Creates a role that lets a GitHub Actions environment publish the website to an existing bucket and CloudFront distribution. Null creates none."
+  type = object({
+    role_name          = string
+    github_repository  = string # owner/name
+    github_environment = string
+    oidc_provider_arn  = string
+    bucket_arn         = string
+    distribution_arn   = string
+  })
+  default = null
+}

@@ -8,9 +8,7 @@ from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-ORIGIN = "https://localhost:4443"
-CLIENT_ID = "e2e-client"
-REDIRECT_URI = "http://localhost:3100"
+from settings import CLIENT_ID, OSM_ORIGIN as ORIGIN, REDIRECT_URI
 
 TERM = {
     "term_id": 501,
@@ -101,7 +99,7 @@ class FakeOsm(BaseHTTPRequestHandler):
                 code = secrets.token_urlsafe()
                 codes[code] = (query["code_challenge"], name)
                 answer = {"code": code} | ({"state": query["state"]} if "state" in query else {})
-                link = html.escape(f"{REDIRECT_URI}/?{urlencode(answer)}")
+                link = html.escape(f"{REDIRECT_URI.rstrip('/')}/?{urlencode(answer)}")
                 links += f'<p><a href="{link}">Log in as {name}</a></p>'
             return self.reply(200, f"<!doctype html><title>Fake OSM</title><h1>Fake OSM</h1>{links}", "text/html")
 

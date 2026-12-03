@@ -16,6 +16,23 @@ terraform {
   }
 }
 
+# Set by backend.py from the settings the site was built with.
+variable "api_domain" {
+  type = string
+}
+
+variable "api_base_path" {
+  type = string
+}
+
+variable "site_origin" {
+  type = string
+}
+
+variable "osm_url" {
+  type = string
+}
+
 locals {
   moto = "http://localhost:4566"
 }
@@ -44,9 +61,19 @@ module "equity_app" {
   source = "../../terraform"
 
   api_name         = "Equity E2E"
-  api_domain       = "localhost:4444"
-  allowed_origins  = ["http://localhost:3100"]
+  api_domain       = var.api_domain
+  api_base_path    = var.api_base_path
+  allowed_origins  = [var.site_origin]
   code_bucket_name = "e2e-equity-code"
   data_bucket_name = "e2e-equity-data"
-  osm_url          = "https://localhost:4443"
+  osm_url          = var.osm_url
+
+  site_deploy = {
+    role_name          = "e2e-equity-deploy"
+    github_repository  = "example/equity"
+    github_environment = "test"
+    oidc_provider_arn  = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+    bucket_arn         = "arn:aws:s3:::e2e-equity-site"
+    distribution_arn   = "arn:aws:cloudfront::123456789012:distribution/E2E"
+  }
 }

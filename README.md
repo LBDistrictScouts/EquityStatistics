@@ -11,7 +11,8 @@ whether Scouting reaches children and young people in lower-income households.
 - [Configuration](#configuration)
 - [End-to-end tests](#end-to-end-tests)
 - [Project structure](#project-structure)
-- [Backend and deployment](#backend-and-deployment)
+- [Backend and hosting](#backend-and-hosting)
+- [CI/CD](#cicd)
 - [Contributing](#contributing)
 
 ## How it works
@@ -72,8 +73,8 @@ To work on the audit itself, `e2e:serve` is the easiest way in: it needs no OSM 
 
 ## Configuration
 
-Defaults are in `.env`. Override them in `.env.local` for development, or in `.env.production` or the build environment for
-production. These values are built into the browser bundle, so they must never hold secrets.
+Defaults are in `.env`. Override them in `.env.local` for development. Deployed builds use `deploy/test.env` or
+`deploy/production.env`, with the client ID supplied by the [workflow](#cicd). These values are built into the browser bundle, so they must never hold secrets.
 
 | Variable | Description |
 | --- | --- |
@@ -119,14 +120,47 @@ certificate, or the audit section will say the service is unavailable.
 | `src/utilities.ts` | Shared helpers (cookies, type guards, JSON types) |
 | `terraform/` | The backend, as a Terraform module |
 | `e2e/` | End-to-end tests and the local backend |
+| `deploy/` | Public build settings for each deployed environment |
+| `scripts/` | Builds the site for an environment, and uploads it |
+| `.github/` | The CI/CD workflow |
 
-## Backend and deployment
+## Backend and hosting
 
 The login, data and submission endpoints under `https://lbd.org.uk/equity` are defined by the Terraform module in
 [`terraform/`](terraform/README.md). DistrictInfrastructure deploys it from this repository by git tag, and also owns the
 S3/CloudFront hosting that serves the contents of `out/`. While that stack is disabled, the page still loads but the audit
 section says the service is unavailable. The API only accepts browser requests from the origins passed to the module,
 including `http://localhost:3000`.
+
+## CI/CD
+
+[`cicd.yml`](.github/workflows/cicd.yml) builds the site for one environment, tests those exact files with the
+[end-to-end tests](#end-to-end-tests), and deploys the same files. It also runs the unit tests, lint, type checks, Terraform
+module tests and workflow checks.
+
+| Trigger | Builds for | Deploys |
+| --- | --- | --- |
+| Pull request | test | No |
+| Push to `main` | test | To test |
+| Run by hand from `main` | test or production, as chosen | To the chosen environment |
+
+Deploying uploads to S3 and then invalidates CloudFront. Old hashed assets are kept, so pages that are already open keep working.
+
+Pull requests always run on GitHub's machines, because this repository is public. Pull requests from forks can't read the
+Font Awesome token, so only the Terraform and workflow checks run on them.
+
+### Setting it up
+
+| Where | Name | Value |
+| --- | --- | --- |
+| Repository secret, and Dependabot secret | `FONTAWESOME_NPM_TOKEN` | Needed by every job that installs packages |
+| Repository variables | `OSM_CLIENT_ID_TEST`, `OSM_CLIENT_ID_PRODUCTION` | OSM OAuth client IDs |
+| Repository variable | `SITE_RUNNER_LABEL` | Label of the District's own runner; without it, GitHub's machines build the site |
+| Repository variable | `SITE_DEPLOY_ENABLED` | `true` once the AWS stack exists; nothing deploys until then |
+| Variables on the `test` and `production` environments | `AWS_DEPLOY_ROLE_ARN`, `S3_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID` | The `equity_deploy` output in DistrictInfrastructure |
+
+Restrict both environments to the `main` branch, and require a reviewer for `production`. The redirect URIs in `deploy/*.env`
+must be registered with OSM.
 
 ## Contributing
 

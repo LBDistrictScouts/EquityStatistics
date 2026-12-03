@@ -71,3 +71,36 @@ run "rejects_unknown_live_environment" {
   }
   expect_failures = [var.live_environment]
 }
+
+run "no_deploy_role_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_iam_role.site_deploy) == 0
+    error_message = "The deploy role is opt-in."
+  }
+}
+
+run "deploy_role_trusts_one_environment" {
+  command = plan
+
+  variables {
+    site_deploy = {
+      role_name          = "example-deploy"
+      github_repository  = "example/equity"
+      github_environment = "production"
+      oidc_provider_arn  = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+      bucket_arn         = "arn:aws:s3:::example-site"
+      distribution_arn   = "arn:aws:cloudfront::123456789012:distribution/EXAMPLE"
+    }
+  }
+
+  assert {
+    condition = anytrue([
+      for condition in data.aws_iam_policy_document.site_deploy_trust["site"].statement[0].condition :
+      condition.variable == "token.actions.githubusercontent.com:sub" && condition.test == "StringEquals" &&
+      toset(condition.values) == toset(["repo:example/equity:environment:production"])
+    ])
+    error_message = "Only the named environment of the named repository may assume the deploy role."
+  }
+}
