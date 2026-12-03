@@ -375,15 +375,3 @@ export const userSectionInfo = await userResourceInfo().then((response) => {
     }
     return response.data
 });
-
-
-export async function getData(): Promise<void> {
-
-    const response = await authenticatedResourceRequest(
-        'POST',
-        data_url
-    )
-
-    processChallenges(response)
-    console.log('Protected Resource Response', await response.json())
-}
