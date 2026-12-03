@@ -124,13 +124,8 @@ export function getRedirect(): string {
     authorizationUrl.searchParams.set('code_challenge', code_challenge)
     authorizationUrl.searchParams.set('code_challenge_method', code_challenge_method)
 
-    /**
-     * We cannot be sure the AS supports PKCE therefore we're going to use state too. Use of PKCE is
-     * backwards compatible even if the AS doesn't support it which is why we're using it regardless.
-     */
-    if (as.code_challenge_methods_supported?.includes('S256') !== true) {
-        authorizationUrl.searchParams.set('state', getState())
-    }
+    // processCode() always checks the state it gets back, so always send it, even though PKCE is in use too.
+    authorizationUrl.searchParams.set('state', getState())
 
     return authorizationUrl.href;
 }
