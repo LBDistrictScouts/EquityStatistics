@@ -15,6 +15,21 @@ interface UserInfoModalProps {
     setTerm: Function
 }
 
+/**
+ * The term to select for a section: the saved one if it belongs to the section, otherwise the current one,
+ * otherwise the first, which is what the form would show.
+ */
+function defaultTermId(section: Section | undefined): number | undefined {
+    const today = new Date();
+    const savedTermId = Number(getCookie('term-id'));
+
+    const term = section?.terms.find(term => term.term_id === savedTermId)
+        ?? section?.terms.find(term => today >= new Date(term.startdate) && today <= new Date(term.enddate))
+        ?? section?.terms[0];
+
+    return term?.term_id;
+}
+
 
 export default function UserInfoModal({buttonLabel, section, term, setTerm, setSection}: UserInfoModalProps) {
     const [showUIM, setShowUIM] = useState(false);
@@ -38,45 +53,22 @@ export default function UserInfoModal({buttonLabel, section, term, setTerm, setS
                 return
             }
 
-            const getSectionData = (sectionId: number): Section|undefined => {
-                if (!data.sections) {
-                    return undefined
-                }
-
-                return data.sections.find(section => section.section_id === sectionId);
-            };
-
-            const sectionId: string|undefined = getCookie('section-id');
-            if (sectionId) {
-                setSection(getSectionData(Number(sectionId)))
+            const savedSection = data.sections?.find(section => section.section_id === Number(getCookie('section-id')));
+            if (savedSection) {
+                setSection(savedSection)
             }
+
+            // Select what the form shows, so it can be submitted without changing anything.
+            const initialSection = savedSection ?? data.sections?.[0];
+            setSelectedSection(initialSection);
+            setSelectedTermId(defaultTermId(initialSection));
         })
     }, [setSection, setTerm]);
 
     const handleSectionChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-        const getSectionData = (sectionId: number): Section|undefined => {
-            if (!sectionData?.sections) {
-                return undefined
-            }
-
-            return sectionData?.sections?.find(section => section.section_id === sectionId);
-        };
-
-        const sectionId: number = Number(event.target.value);
-        const cngSection: Section|undefined = getSectionData(sectionId);
-        setSelectedSection(cngSection);
-
-        const today = new Date();
-
-        const currentTerm = cngSection?.terms.find(term => {
-            const start = new Date(term.startdate);
-            const end = new Date(term.enddate);
-            return today >= start && today <= end;
-        });
-
-        if (currentTerm) {
-            setSelectedTermId(currentTerm.term_id);
-        }
+        const newSection = sectionData?.sections?.find(section => section.section_id === Number(event.target.value));
+        setSelectedSection(newSection);
+        setSelectedTermId(defaultTermId(newSection));
     };
 
     const handleTermChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -115,7 +107,7 @@ export default function UserInfoModal({buttonLabel, section, term, setTerm, setS
                     <Modal.Body>
                         <Container className="p-3" fluid>
                             <Form.Label htmlFor="sectionSelect">Select OSM Section</Form.Label>
-                            <Form.Select id="sectionSelect" onChange={handleSectionChange}>
+                            <Form.Select id="sectionSelect" value={selectedSection?.section_id} onChange={handleSectionChange}>
                                 {sectionData?.sections.map(section => (
                                     <option key={section.section_id} value={section.section_id}>
                                         {section.group_name}: {section.section_name} ({section.section_type})

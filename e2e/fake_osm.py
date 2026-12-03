@@ -31,6 +31,13 @@ PROFILE = {
     "sections": [section(101, "Test Beavers", "beavers"), section(102, "Test Cubs", "cubs")],
 }
 
+# Who can log in, by the name on the login page.
+USERS = {
+    "Test Leader": PROFILE,
+    "Single Section Leader": PROFILE | {"user_id": 4, "full_name": "Single Section Leader",
+                                        "sections": [section(102, "Test Cubs", "cubs")]},
+}
+
 
 def member(member_id, first_name, patrol_id, custom_data):
     return {"member_id": member_id, "first_name": first_name, "last_name": "Fictional", "age": "9 / 2",
@@ -47,8 +54,8 @@ MEMBERS = {
     "14": member(14, "Adult", -2, {"6": {"11": "SG6 2BB"}}),
 }
 
-codes = {}
-tokens = set()
+codes = {}  # code: (PKCE challenge, user name)
+tokens = {}  # access token: user name
 
 
 class FakeOsm(BaseHTTPRequestHandler):
@@ -65,8 +72,8 @@ class FakeOsm(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
-    def authorised(self):
-        return self.headers.get("Authorization", "").removeprefix("Bearer ") in tokens
+    def user(self):
+        return tokens.get(self.headers.get("Authorization", "").removeprefix("Bearer "))
 
     def do_GET(self):
         url = urlsplit(self.path)
@@ -89,17 +96,19 @@ class FakeOsm(BaseHTTPRequestHandler):
                     query.get("code_challenge_method")) != (CLIENT_ID, REDIRECT_URI, "code", "S256") \
                     or not query.get("code_challenge"):
                 return self.reply(400, {"error": "invalid_request"})
-            code = secrets.token_urlsafe()
-            codes[code] = query["code_challenge"]
-            answer = {"code": code} | ({"state": query["state"]} if "state" in query else {})
-            link = html.escape(f"{REDIRECT_URI}/?{urlencode(answer)}")
-            return self.reply(200, f'<!doctype html><title>Fake OSM</title><h1>Fake OSM</h1>'
-                                   f'<a href="{link}">Log in as Test Leader</a>', "text/html")
+            links = ""
+            for name in USERS:
+                code = secrets.token_urlsafe()
+                codes[code] = (query["code_challenge"], name)
+                answer = {"code": code} | ({"state": query["state"]} if "state" in query else {})
+                link = html.escape(f"{REDIRECT_URI}/?{urlencode(answer)}")
+                links += f'<p><a href="{link}">Log in as {name}</a></p>'
+            return self.reply(200, f"<!doctype html><title>Fake OSM</title><h1>Fake OSM</h1>{links}", "text/html")
 
         if url.path == "/oauth/resource":
-            if not self.authorised():
+            if not self.user():
                 return self.reply(401, {"error": "invalid_token"})
-            return self.reply(200, {"status": True, "error": None, "data": PROFILE})
+            return self.reply(200, {"status": True, "error": None, "data": USERS[self.user()]})
 
         self.reply(404, {"error": "not_found"})
 
@@ -109,17 +118,17 @@ class FakeOsm(BaseHTTPRequestHandler):
         form = {key: values[0] for key, values in parse_qs(raw).items()}
 
         if url.path == "/oauth/openid/token":
-            challenge = codes.pop(form.get("code"), None)  # each code works once
+            challenge, name = codes.pop(form.get("code"), (None, None))  # each code works once
             digest = hashlib.sha256(form.get("code_verifier", "").encode()).digest()
             if challenge is None or base64.urlsafe_b64encode(digest).rstrip(b"=").decode() != challenge \
                     or form.get("client_id") != CLIENT_ID or form.get("redirect_uri") != REDIRECT_URI:
                 return self.reply(400, {"error": "invalid_grant"})
             token = secrets.token_urlsafe()
-            tokens.add(token)
+            tokens[token] = name
             return self.reply(200, {"access_token": token, "token_type": "Bearer", "expires_in": 3600})
 
         if url.path == "/ext/members/contact/grid/" and parse_qs(url.query).get("action") == ["getMembers"]:
-            if not self.authorised():
+            if not self.user():
                 return self.reply(401, {"error": "invalid_token"})
             known = (form.get("section_id"), form.get("term_id")) == ("102", str(TERM["term_id"]))
             return self.reply(200, {"status": True, "error": None, "data": MEMBERS if known else {}})

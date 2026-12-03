@@ -14,12 +14,15 @@ async function submissionKeys(request: APIRequestContext) {
     return [...listing.matchAll(/<Key>(.*?)<\/Key>/g)].map((match) => match[1]);
 }
 
-async function logInAndChooseCubs(page: Page) {
+async function logIn(page: Page, name: string) {
     await page.goto('/');
     await page.getByRole('button', { name: 'Authenticate' }).click();
-    await page.getByRole('link', { name: 'Log in as Test Leader' }).click();
-
+    await page.getByRole('link', { name: `Log in as ${name}` }).click();
     await page.getByRole('button', { name: 'Select OSM Section & Term' }).click();
+}
+
+async function logInAndChooseCubs(page: Page) {
+    await logIn(page, 'Test Leader');
     await page.getByLabel('Select OSM Section', { exact: true }).selectOption({ label: '1st Testville: Test Cubs (cubs)' });
     await page.getByRole('button', { name: 'Submit' }).click();
     await expect(page.getByRole('cell', { name: 'Ann Fictional' })).toBeVisible();
@@ -60,6 +63,22 @@ test('a leader logs in, reviews members and submits anonymised data', async ({ p
             { memberId: 12, sectionId: 102, ageYears: 9, ageMonths: 2, selectedPostcode: 'SG18 8AB', otherPostcodes: ['SG18 8AB'] },
         ],
     });
+});
+
+test('a leader with one section can continue without changing the form', async ({ page }) => {
+    await logIn(page, 'Single Section Leader');
+    await expect(page.getByLabel('Select OSM Section', { exact: true })).toContainText('Test Cubs');
+    await page.getByRole('button', { name: 'Submit' }).click();
+
+    await expect(page.getByRole('cell', { name: 'Ann Fictional' })).toBeVisible();
+});
+
+test('the section form reopens on the saved section', async ({ page }) => {
+    await logInAndChooseCubs(page);
+    await page.getByRole('button', { name: 'Change Section & Term' }).click();
+
+    await expect(page.getByLabel('Select OSM Section', { exact: true })).toHaveValue('102');
+    await expect(page.getByLabel('Select OSM Section Term')).toHaveValue('501');
 });
 
 test('the API rejects a submission that includes names', async ({ request }) => {
