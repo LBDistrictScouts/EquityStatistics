@@ -154,12 +154,13 @@ Font Awesome token, so only the Terraform and workflow checks run on them.
 | Where | Name | Value |
 | --- | --- | --- |
 | Repository secret, and Dependabot secret | `FONTAWESOME_NPM_TOKEN` | Needed by every job that installs packages |
-| Repository variables | `OSM_CLIENT_ID_TEST`, `OSM_CLIENT_ID_PRODUCTION` | OSM OAuth client IDs |
 | Repository variable | `SITE_RUNNER_LABEL` | Label of the District's own runner; without it, GitHub's machines build the site |
 | Repository variable | `SITE_DEPLOY_ENABLED` | `true` once the AWS stack exists; nothing deploys until then |
+| Variable on the `test` and `production` environments | `OSM_CLIENT_ID` | That environment's OSM OAuth client ID |
 | Variables on the `test` and `production` environments | `AWS_DEPLOY_ROLE_ARN`, `S3_BUCKET`, `CLOUDFRONT_DISTRIBUTION_ID` | The `equity_deploy` output in DistrictInfrastructure |
 
-Restrict both environments to the `main` branch, and require a reviewer for `production`. The redirect URIs in `deploy/*.env`
+Restrict both environments to the `main` branch, and require a reviewer for `production`. Production runs then ask for
+approval twice: before the build, which reads the client ID, and before the deployment. The redirect URIs in `deploy/*.env`
 must be registered with OSM.
 
 ## Contributing

@@ -77,6 +77,13 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     # SITE_RUNNER_LABEL names the District's own runner. Without it, GitHub's machines do the build.
     runs-on: ${{ github.event_name != 'pull_request' && vars.SITE_RUNNER_LABEL || 'ubuntu-24.04' }}
+    # For OSM_CLIENT_ID. Pull requests use no environment, so they can't read its settings: they build with a placeholder
+    # ID, which the fake OSM accepts and the deploy job refuses.
+    environment:
+      name: ${{ github.event_name != 'pull_request' && (inputs.environment || 'test') || '' }}
+      deployment: false
+    outputs:
+      osm-client-id: ${{ vars.OSM_CLIENT_ID || 'not-configured' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,7 +93,7 @@ jobs:
           fontawesome-token: ${{ secrets.FONTAWESOME_NPM_TOKEN }}
       - name: Build
         env:
-          NEXT_PUBLIC_CLIENT_ID: ${{ (env.TARGET == 'production' && vars.OSM_CLIENT_ID_PRODUCTION || vars.OSM_CLIENT_ID_TEST) || 'not-configured' }}
+          NEXT_PUBLIC_CLIENT_ID: ${{ vars.OSM_CLIENT_ID || 'not-configured' }}
         run: scripts/build-site.sh "$TARGET"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -119,7 +126,7 @@ jobs:
         env:
           E2E_SITE_DIR: out
           E2E_ENV_FILE: deploy/${{ env.TARGET }}.env
-          NEXT_PUBLIC_CLIENT_ID: ${{ (env.TARGET == 'production' && vars.OSM_CLIENT_ID_PRODUCTION || vars.OSM_CLIENT_ID_TEST) || 'not-configured' }}
+          NEXT_PUBLIC_CLIENT_ID: ${{ needs.build.outputs.osm-client-id }}
         run: yarn e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -150,7 +157,7 @@ jobs:
       - name: The build has a real OSM client ID
         run: |
           if grep -rqF "not-configured" out/_next/static; then
-            echo "::error::Set the OSM_CLIENT_ID_TEST and OSM_CLIENT_ID_PRODUCTION repository variables, then run this again."
+            echo "::error::Set the OSM_CLIENT_ID variable on the $TARGET environment, then run this again."
             exit 1
           fi
       - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
