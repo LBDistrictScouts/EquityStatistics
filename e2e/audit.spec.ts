@@ -1,0 +1,84 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+const API = 'https://localhost:4444/equity';
+const BUCKET = 'http://localhost:4566/e2e-equity-data';
+// The bucket is private. Moto wants to see a signature but doesn't verify it.
+const AS_OWNER = {
+    headers: {
+        Authorization: 'AWS4-HMAC-SHA256 Credential=testing/20260101/eu-west-1/s3/aws4_request, SignedHeaders=host, Signature=unchecked',
+    },
+};
+
+async function submissionKeys(request: APIRequestContext) {
+    const listing = await (await request.get(`${BUCKET}?list-type=2`, AS_OWNER)).text();
+    return [...listing.matchAll(/<Key>(.*?)<\/Key>/g)].map((match) => match[1]);
+}
+
+async function logInAndChooseCubs(page: Page) {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Authenticate' }).click();
+    await page.getByRole('link', { name: 'Log in as Test Leader' }).click();
+
+    await page.getByRole('button', { name: 'Select OSM Section & Term' }).click();
+    await page.getByLabel('Select OSM Section', { exact: true }).selectOption({ label: '1st Testville: Test Cubs (cubs)' });
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.getByRole('cell', { name: 'Ann Fictional' })).toBeVisible();
+}
+
+test('a leader logs in, reviews members and submits anonymised data', async ({ page, request }) => {
+    const before = await submissionKeys(request);
+    await logInAndChooseCubs(page);
+
+    // Adults and young leaders are left out.
+    await expect(page.getByText('Adult Fictional')).toHaveCount(0);
+    await expect(page.getByText('Filtered out 1 Adults & Young Leaders.')).toBeVisible();
+
+    await page.getByRole('row', { name: 'Cat Fictional' }).getByRole('checkbox').uncheck();
+    await expect(page.getByText('2 Records')).toBeVisible();
+    await page.getByRole('button', { name: 'Send Data' }).click();
+    await expect(page.getByText(/^File .+\.json saved successfully\.$/)).toBeVisible();
+
+    const added = (await submissionKeys(request)).filter((key) => !before.includes(key));
+    expect(added).toHaveLength(1);
+    const stored = await (await request.get(`${BUCKET}/${added[0]}`, AS_OWNER)).json();
+
+    // An exact match, so any extra personal data in the submission fails the test.
+    expect(stored).toEqual({
+        groupId: 9,
+        groupName: '1st Testville',
+        sectionId: 102,
+        sectionName: 'Test Cubs',
+        sectionType: 'cubs',
+        userId: 3,
+        userName: 'Test Leader',
+        userEmail: 'leader@example.com',
+        submissionTimestamp: expect.any(String),
+        members: [
+            // The member's own postcode wins over a contact's, and the doctor's is ignored.
+            { memberId: 11, sectionId: 102, ageYears: 9, ageMonths: 2, selectedPostcode: 'SG6 1AA', otherPostcodes: ['SG6 3AA', 'SG6 1AA'] },
+            // Postcodes typed without a space are tidied up.
+            { memberId: 12, sectionId: 102, ageYears: 9, ageMonths: 2, selectedPostcode: 'SG18 8AB', otherPostcodes: ['SG18 8AB'] },
+        ],
+    });
+});
+
+test('the API rejects a submission that includes names', async ({ request }) => {
+    const before = await submissionKeys(request);
+    const response = await request.post(`${API}/submit`, {
+        data: { members: [{ memberId: 1, firstName: 'Ann' }] },
+    });
+
+    expect(response.status()).toBe(400);
+    expect(await submissionKeys(request)).toEqual(before);
+});
+
+test('the API only allows browsers on the configured origins', async ({ request }) => {
+    const allowedOrigin = async (origin: string) => {
+        const response = await request.get(`${API}/auth/.well-known/openid-configuration`, { headers: { Origin: origin } });
+        expect(response.status()).toBe(200);
+        return response.headers()['access-control-allow-origin'];
+    };
+
+    expect(await allowedOrigin('http://localhost:3100')).toBe('http://localhost:3100');
+    expect(await allowedOrigin('https://elsewhere.example')).toBeUndefined();
+});

@@ -48,3 +48,8 @@ yarn-error.log*
 /terraform/*.zip
 *.tfstate*
 __pycache__/
+
+# end-to-end tests
+/.e2e/
+/test-results/
+/playwright-report/
