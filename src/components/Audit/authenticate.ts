@@ -168,7 +168,6 @@ export async function processCode(): Promise<void> {
         throw new Error() // Handle OAuth 2.0 response body error
     }
 
-    console.log('Access Token Response', result)
     setAccessToken(result.access_token)
     // A full reload, not a router navigation: osm-data.ts fetches the user's profile once, when it loads.
     // replace() also keeps the URL with the used login code out of the browser's history.
