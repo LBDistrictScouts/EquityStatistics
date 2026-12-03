@@ -6,30 +6,30 @@ import moment from "moment";
 import * as oauth from 'oauth4webapi';
 
 // Prerequisites
-if (!process.env.REACT_APP_MANIFEST_URL) {
-    throw new Error('Missing REACT_APP_MANIFEST_URL')
+if (!process.env.NEXT_PUBLIC_MANIFEST_URL) {
+    throw new Error('Missing NEXT_PUBLIC_MANIFEST_URL')
 }
-const manifest_url: URL = new URL(process.env.REACT_APP_MANIFEST_URL);
+const manifest_url: URL = new URL(process.env.NEXT_PUBLIC_MANIFEST_URL);
 
-if (!process.env.REACT_APP_ISSUER_URL) {
-    throw new Error('Missing REACT_APP_ISSUER_URL')
+if (!process.env.NEXT_PUBLIC_ISSUER_URL) {
+    throw new Error('Missing NEXT_PUBLIC_ISSUER_URL')
 }
-const issuer_url: URL = new URL(process.env.REACT_APP_ISSUER_URL);
+const issuer_url: URL = new URL(process.env.NEXT_PUBLIC_ISSUER_URL);
 
-if (!process.env.REACT_APP_CLIENT_ID) {
-    throw new Error('Missing REACT_APP_CLIENT_ID')
+if (!process.env.NEXT_PUBLIC_CLIENT_ID) {
+    throw new Error('Missing NEXT_PUBLIC_CLIENT_ID')
 }
-const client_id: string = process.env.REACT_APP_CLIENT_ID;
+const client_id: string = process.env.NEXT_PUBLIC_CLIENT_ID;
 
-if (!process.env.REACT_APP_REDIRECT_URI) {
-    throw new Error('Missing REACT_APP_REDIRECT_URI')
+if (!process.env.NEXT_PUBLIC_REDIRECT_URI) {
+    throw new Error('Missing NEXT_PUBLIC_REDIRECT_URI')
 }
-const redirect_uri: string = process.env.REACT_APP_REDIRECT_URI;
+const redirect_uri: string = process.env.NEXT_PUBLIC_REDIRECT_URI;
 
-if (!process.env.REACT_APP_SCOPE) {
-    throw new Error('Missing REACT_APP_SCOPE')
+if (!process.env.NEXT_PUBLIC_SCOPE) {
+    throw new Error('Missing NEXT_PUBLIC_SCOPE')
 }
-const scope: string = process.env.REACT_APP_SCOPE;
+const scope: string = process.env.NEXT_PUBLIC_SCOPE;
 
 const algorithm:
     | 'oauth2' /* For .well-known/oauth-authorization-server discovery */
@@ -202,7 +202,7 @@ export async function authenticatedResourceRequest(
     body?:
         | ReadableStream
         | Blob
-        | ArrayBufferView
+        | ArrayBufferView<ArrayBuffer>
         | ArrayBuffer
         | FormData
         | URLSearchParams

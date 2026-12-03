@@ -1,3 +1,5 @@
+'use client';
+
 import React from "react";
 import {Container, Card, Table} from "react-bootstrap";
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
@@ -34,7 +36,7 @@ export default function Process() {
 
                                     <dt className={'col-sm-1 py-3'}><FontAwesomeIcon size={'xl'} icon={faPaperPlaneTop}/></dt>
                                     <dt className={'col-sm-3 py-3'}>Send to District</dt>
-                                    <dd className={'col-sm-8 py-3'}>Once you are happy with the selection, you will click 'Send Data', which will send the data into a secure store run by District.</dd>
+                                    <dd className={'col-sm-8 py-3'}>Once you are happy with the selection, you will click &apos;Send Data&apos;, which will send the data into a secure store run by District.</dd>
                                 </dl>
                             </Card.Body>
                         </Card>

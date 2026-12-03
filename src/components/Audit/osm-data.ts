@@ -5,7 +5,7 @@ import {getCookie} from "typescript-cookie";
 // @ts-ignore
 import * as oauth from "oauth4webapi";
 
-const data_url: URL = new URL('https://t3sbhazov3.execute-api.eu-west-1.amazonaws.com/equity/data');
+const data_url: URL = new URL('https://lbd.org.uk/equity/data');
 
 
 export interface Term {
@@ -376,7 +376,7 @@ export async function getData(): Promise<void> {
 
     const response = await authenticatedResourceRequest(
         'POST',
-        new URL('https://t3sbhazov3.execute-api.eu-west-1.amazonaws.com/equity/data')
+        new URL('https://lbd.org.uk/equity/data')
     )
 
     processChallenges(response)

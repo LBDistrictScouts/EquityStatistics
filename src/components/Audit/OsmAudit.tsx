@@ -1,10 +1,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import './audit.css';
+import './audit.scss';
 
 import {checkAuthenticated, checkCodeInUrl, getRedirect, processCode} from './authenticate';
 import {Col, Container, Row, Table, Badge, Card, Form, Button} from "react-bootstrap";
-// @ts-ignore
-import {FormCheckType} from "react-bootstrap/FormCheck"
 import UserInfoModal from "./UserInfoModal";
 import {
     checkSectionIdSet,
@@ -43,8 +41,8 @@ export default function OsmAudit() {
     }, [gridData]);
 
     const updateCheckedCount = () => {
-        const checkboxes = document.querySelectorAll('input[type="checkbox"]');
-        const checked = Array.from(checkboxes).filter((checkbox: FormCheckType) => checkbox.checked);
+        const checkboxes = document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+        const checked = Array.from(checkboxes).filter((checkbox) => checkbox.checked);
         setCheckedCount(checked.length);
     };
 

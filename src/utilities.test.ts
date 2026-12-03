@@ -1,4 +1,3 @@
-import { render, screen } from '@testing-library/react';
 import {getOrMakeCookie} from './utilities';
 
 test('Tests utility function', () => {

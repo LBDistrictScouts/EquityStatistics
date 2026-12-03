@@ -1,46 +1,43 @@
-# Getting Started with Create React App
+# Equity Audit
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Letchworth, Baldock & Ashwell Scouts' equity audit: a [Next.js](https://nextjs.org) app that reads section
+data from Online Scout Manager (OSM), reduces it to ages and postcodes in the browser, and submits the result to District.
 
-## Available Scripts
+**Member data must stay in the browser.** The audit (`src/components/Audit`) is loaded client-side only, through
+`AuditLoader.tsx`. Don't move its OSM requests into server components, route handlers or server actions.
 
-In the project directory, you can run:
+## Setup
 
-### `npm start`
+The icons come from a private Font Awesome registry. Create `.env.yarn` (gitignored) containing:
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+```
+FONTAWESOME_NPM_TOKEN=<token>
+```
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+Then install with the Yarn version pinned in `package.json`:
 
-### `npm test`
+```
+corepack yarn install
+```
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Scripts
 
-### `npm run build`
+| Command | Purpose |
+| --- | --- |
+| `corepack yarn dev` | Development server on http://localhost:3000 |
+| `corepack yarn build` | Static production build, written to `out/` |
+| `corepack yarn test` | Tests (Vitest) |
+| `corepack yarn typecheck` | TypeScript |
+| `corepack yarn lint` | ESLint |
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Configuration
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+The `NEXT_PUBLIC_*` values in `.env` are built into the browser bundle, so they must never hold secrets. Override them
+for production in `.env.production` or the build environment.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## Backend
 
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
-
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
-
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
+The sign-in, data and submission endpoints under `https://lbd.org.uk/equity` are defined by the Terraform module in
+[`terraform/`](terraform/README.md). DistrictInfrastructure deploys it from this repository by git tag, and also owns the
+S3/CloudFront hosting. While that stack is disabled, the page still loads but the audit section says the service is
+unavailable. The API only accepts browser requests from the origins passed to the module, including `http://localhost:3000`.
