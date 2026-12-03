@@ -30,9 +30,7 @@ export function getOrMakeCookie(cookie_key: string, cookie_generator: Function):
 
 
 export function setValidCookie(cookie_key: string, cookie_value: number|string|undefined, attributes: object = {}): string {
-    attributes = {sameSite: 'none', secure: true} || attributes
-
-    return setCookie(cookie_key, cookie_value, attributes);
+    return setCookie(cookie_key, cookie_value, {sameSite: 'none', secure: true, ...attributes});
 }
 
 

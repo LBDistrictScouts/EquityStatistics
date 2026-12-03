@@ -1,10 +1,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
-import './audit.css';
+import './audit.scss';
 
 import {checkAuthenticated, checkCodeInUrl, getRedirect, processCode} from './authenticate';
 import {Col, Container, Row, Table, Badge, Card, Form, Button} from "react-bootstrap";
-// @ts-ignore
-import {FormCheckType} from "react-bootstrap/FormCheck"
 import UserInfoModal from "./UserInfoModal";
 import {
     checkSectionIdSet,
@@ -26,30 +24,30 @@ export default function OsmAudit() {
     const [term, setTerm] = useState<Term>();
     const [userProfile, setUserProfile] = useState<UserProfile>();
 
-    const [isAuthenticated, setAuthenticated] = useState(false);
+    const [isAuthenticated, setAuthenticated] = useState(checkAuthenticated);
     const [isSectionIdSet] = useState<boolean>(checkSectionIdSet());
     const [isTermIdSet] = useState<boolean>(checkTermIdSet());
     const [gridData, setGridData] = useState<RecordList>();
-    const [checkedCount, setCheckedCount] = useState(0);
+    const [excludedIds, setExcludedIds] = useState<ReadonlySet<number>>(new Set());
     const [filteredOutCount, setFilteredOutCount] = useState(0);
 
     const [responseText, setResponseText] = useState<string|undefined>();
     const [submitSuccess, setSubmitSuccess] = useState<boolean|undefined>();
     const [dismissableAlert, setDismissableAlert] = useState<boolean>(false);
 
-    useEffect(() => {
-        // Initialize the count of checked checkboxes when the component mounts
-        updateCheckedCount();
-    }, [gridData]);
+    const includedCount = Object.values(gridData ?? {})
+        .filter((member: MemberRecord) => !excludedIds.has(member.member_id)).length;
 
-    const updateCheckedCount = () => {
-        const checkboxes = document.querySelectorAll('input[type="checkbox"]');
-        const checked = Array.from(checkboxes).filter((checkbox: FormCheckType) => checkbox.checked);
-        setCheckedCount(checked.length);
-    };
-
-    const handleCheckboxChange = () => {
-        updateCheckedCount();
+    const setIncluded = (memberId: number, included: boolean) => {
+        setExcludedIds((current) => {
+            const next = new Set(current);
+            if (included) {
+                next.delete(memberId);
+            } else {
+                next.add(memberId);
+            }
+            return next;
+        });
     };
 
     function redirectToAuth(): void {
@@ -57,11 +55,6 @@ export default function OsmAudit() {
     }
 
     useEffect(() => {
-        if (checkAuthenticated()) {
-            // console.log('Authenticated')
-            setAuthenticated(true);
-        }
-
         if (!checkAuthenticated() && checkCodeInUrl()) {
             processCode().then(() => {
                 // console.log('Processed Code In Url.');
@@ -70,24 +63,18 @@ export default function OsmAudit() {
         }
     }, []);
 
-    const setContextSection = useCallback((section: Section) => {
+    const setContextSection = useCallback((section: Section | undefined) => {
         setSection(section);
+
+        const termId = getCookie('term-id');
+        if (section && termId) {
+            setTerm(section.terms.find(term => term.term_id === Number(termId)));
+        }
     }, [])
 
     const setContextTerm = useCallback((term: Term) => {
         setTerm(term);
     }, [])
-
-    useEffect(() => {
-        if (section) {
-            const termId = getCookie('term-id');
-
-            if (termId) {
-                const cookieTerm = section.terms.find(term => term.term_id === Number(termId));
-                setTerm(cookieTerm);
-            }
-        }
-    }, [section]);
 
     useEffect(() => {
         if (checkAuthenticated()) {
@@ -328,7 +315,7 @@ export default function OsmAudit() {
                                         <tbody>
                                             {Object.values(gridData).map((memberRecord: MemberRecord) => (
                                                 <tr key={memberRecord.member_id}>
-                                                    <td><Form.Check key={memberRecord.member_id} id={String(memberRecord.member_id)} defaultChecked={true} onChange={handleCheckboxChange}/></td>
+                                                    <td><Form.Check key={memberRecord.member_id} id={String(memberRecord.member_id)} checked={!excludedIds.has(memberRecord.member_id)} onChange={(event) => setIncluded(memberRecord.member_id, event.target.checked)}/></td>
                                                     <td>{memberRecord.first_name} {memberRecord.last_name}</td>
                                                     <td>{memberRecord.member_id}<Form.Control hidden={true} readOnly={true} value={memberRecord.member_id}/></td>
                                                     <td>{memberRecord.age}</td>
@@ -341,7 +328,7 @@ export default function OsmAudit() {
                                         </tbody>
                                     </Table>
                                     <div className="mt-5">
-                                        <p>{checkedCount} Records</p>
+                                        <p>{includedCount} Records</p>
                                         <AlertDismissibleResponse
                                             status={submitSuccess}
                                             text={responseText}

@@ -4,6 +4,12 @@
 
 # dependencies
 /node_modules
+/.yarn/*
+!/.yarn/patches
+!/.yarn/releases
+
+# Font Awesome registry token (see README)
+.env.yarn
 /.pnp
 .pnp.js
 
@@ -12,6 +18,13 @@
 
 # production
 /build
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+certificates
 
 /src/components/Layout/bootstrap
 
@@ -28,3 +41,15 @@ yarn-error.log*
 
 *.css
 *.css.map
+
+# terraform
+.terraform/
+/terraform/.terraform.lock.hcl
+/terraform/*.zip
+*.tfstate*
+__pycache__/
+
+# end-to-end tests
+/.e2e/
+/test-results/
+/playwright-report/

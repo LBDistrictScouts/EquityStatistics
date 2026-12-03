@@ -6,30 +6,30 @@ import moment from "moment";
 import * as oauth from 'oauth4webapi';
 
 // Prerequisites
-if (!process.env.REACT_APP_MANIFEST_URL) {
-    throw new Error('Missing REACT_APP_MANIFEST_URL')
+if (!process.env.NEXT_PUBLIC_MANIFEST_URL) {
+    throw new Error('Missing NEXT_PUBLIC_MANIFEST_URL')
 }
-const manifest_url: URL = new URL(process.env.REACT_APP_MANIFEST_URL);
+const manifest_url: URL = new URL(process.env.NEXT_PUBLIC_MANIFEST_URL);
 
-if (!process.env.REACT_APP_ISSUER_URL) {
-    throw new Error('Missing REACT_APP_ISSUER_URL')
+if (!process.env.NEXT_PUBLIC_ISSUER_URL) {
+    throw new Error('Missing NEXT_PUBLIC_ISSUER_URL')
 }
-const issuer_url: URL = new URL(process.env.REACT_APP_ISSUER_URL);
+const issuer_url: URL = new URL(process.env.NEXT_PUBLIC_ISSUER_URL);
 
-if (!process.env.REACT_APP_CLIENT_ID) {
-    throw new Error('Missing REACT_APP_CLIENT_ID')
+if (!process.env.NEXT_PUBLIC_CLIENT_ID) {
+    throw new Error('Missing NEXT_PUBLIC_CLIENT_ID')
 }
-const client_id: string = process.env.REACT_APP_CLIENT_ID;
+const client_id: string = process.env.NEXT_PUBLIC_CLIENT_ID;
 
-if (!process.env.REACT_APP_REDIRECT_URI) {
-    throw new Error('Missing REACT_APP_REDIRECT_URI')
+if (!process.env.NEXT_PUBLIC_REDIRECT_URI) {
+    throw new Error('Missing NEXT_PUBLIC_REDIRECT_URI')
 }
-const redirect_uri: string = process.env.REACT_APP_REDIRECT_URI;
+const redirect_uri: string = process.env.NEXT_PUBLIC_REDIRECT_URI;
 
-if (!process.env.REACT_APP_SCOPE) {
-    throw new Error('Missing REACT_APP_SCOPE')
+if (!process.env.NEXT_PUBLIC_SCOPE) {
+    throw new Error('Missing NEXT_PUBLIC_SCOPE')
 }
-const scope: string = process.env.REACT_APP_SCOPE;
+const scope: string = process.env.NEXT_PUBLIC_SCOPE;
 
 const algorithm:
     | 'oauth2' /* For .well-known/oauth-authorization-server discovery */
@@ -124,13 +124,8 @@ export function getRedirect(): string {
     authorizationUrl.searchParams.set('code_challenge', code_challenge)
     authorizationUrl.searchParams.set('code_challenge_method', code_challenge_method)
 
-    /**
-     * We cannot be sure the AS supports PKCE therefore we're going to use state too. Use of PKCE is
-     * backwards compatible even if the AS doesn't support it which is why we're using it regardless.
-     */
-    if (as.code_challenge_methods_supported?.includes('S256') !== true) {
-        authorizationUrl.searchParams.set('state', getState())
-    }
+    // processCode() always checks the state it gets back, so always send it, even though PKCE is in use too.
+    authorizationUrl.searchParams.set('state', getState())
 
     return authorizationUrl.href;
 }
@@ -173,9 +168,10 @@ export async function processCode(): Promise<void> {
         throw new Error() // Handle OAuth 2.0 response body error
     }
 
-    console.log('Access Token Response', result)
     setAccessToken(result.access_token)
-    window.location.href = '/'
+    // A full reload, not a router navigation: osm-data.ts fetches the user's profile once, when it loads.
+    // replace() also keeps the URL with the used login code out of the browser's history.
+    window.location.replace('/')
 }
 
 type Constructor<T extends {} = {}> = new (...args: any[]) => T
@@ -202,7 +198,7 @@ export async function authenticatedResourceRequest(
     body?:
         | ReadableStream
         | Blob
-        | ArrayBufferView
+        | ArrayBufferView<ArrayBuffer>
         | ArrayBuffer
         | FormData
         | URLSearchParams

@@ -5,7 +5,10 @@ import {getCookie} from "typescript-cookie";
 // @ts-ignore
 import * as oauth from "oauth4webapi";
 
-const data_url: URL = new URL('https://t3sbhazov3.execute-api.eu-west-1.amazonaws.com/equity/data');
+if (!process.env.NEXT_PUBLIC_DATA_URL) {
+    throw new Error('Missing NEXT_PUBLIC_DATA_URL')
+}
+const data_url: URL = new URL(process.env.NEXT_PUBLIC_DATA_URL);
 
 
 export interface Term {
@@ -109,8 +112,9 @@ export function getExtractionData(memberRecord: MemberRecord): ExtractRecord  {
 
     const cd = memberRecord.custom_data
 
-    const postcodeRegex = /^[A-Z]{1,2}[0-9]{1,2} ?[0-9][A-Z]{2}$/gi;
-    const postcodeSpaceMissingRegex = /^[A-Z]{1,2}[0-9]{2,3}[A-Z]{2}$/gi;
+    // No "g" flag: it makes test() remember its position and skip the next postcode after a match.
+    const postcodeRegex = /^[A-Z]{1,2}[0-9]{1,2} ?[0-9][A-Z]{2}$/i;
+    const postcodeSpaceMissingRegex = /^[A-Z]{1,2}[0-9]{2,3}[A-Z]{2}$/i;
 
     let postcodes: string[];
     let postcodeObj: {[pathKey: string]: string} = {}
@@ -119,7 +123,8 @@ export function getExtractionData(memberRecord: MemberRecord): ExtractRecord  {
         postcode = postcode.toUpperCase()
 
         if (postcodeSpaceMissingRegex.test(postcode)) {
-            postcode = postcode.slice(0, 3) + ' ' + postcode.slice(3)
+            // The second half is always three characters; the first half varies.
+            postcode = postcode.slice(0, -3) + ' ' + postcode.slice(-3)
         }
 
         return postcode
@@ -370,15 +375,3 @@ export const userSectionInfo = await userResourceInfo().then((response) => {
     }
     return response.data
 });
-
-
-export async function getData(): Promise<void> {
-
-    const response = await authenticatedResourceRequest(
-        'POST',
-        new URL('https://t3sbhazov3.execute-api.eu-west-1.amazonaws.com/equity/data')
-    )
-
-    processChallenges(response)
-    console.log('Protected Resource Response', await response.json())
-}

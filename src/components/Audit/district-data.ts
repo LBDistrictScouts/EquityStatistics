@@ -18,10 +18,10 @@ export interface DataSubmission {
     members: ExtractRecord[]
 }
 
-if (!process.env.REACT_APP_SUBMIT_URL) {
-    throw new Error('Missing REACT_APP_SUBMIT_URL')
+if (!process.env.NEXT_PUBLIC_SUBMIT_URL) {
+    throw new Error('Missing NEXT_PUBLIC_SUBMIT_URL')
 }
-const submit_url: URL = new URL(process.env.REACT_APP_SUBMIT_URL);
+const submit_url: URL = new URL(process.env.NEXT_PUBLIC_SUBMIT_URL);
 
 
 export async function submitData(data: DataSubmission): Promise<Response> {

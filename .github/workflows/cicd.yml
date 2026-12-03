@@ -1,0 +1,171 @@
+name: Build, test and deploy
+
+# Every run builds the site for one environment, then tests those exact files against a local copy of the backend.
+# Pull requests stop there. A push to main deploys the files to test. Production is started by hand, from main.
+#
+# This repository is public, so pull requests only ever run on GitHub's machines, never on the District's runner, and
+# pull requests from forks skip the jobs that need a secret.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [test, production]
+        default: test
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cicd-${{ github.event_name == 'pull_request' && github.ref || inputs.environment || 'test' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TARGET: ${{ inputs.environment || 'test' }}
+
+jobs:
+  checks:
+    name: Lint, types and unit tests
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          fontawesome-token: ${{ secrets.FONTAWESOME_NPM_TOKEN }}
+      - run: yarn lint
+      - run: yarn typecheck
+      - run: yarn test
+
+  terraform:
+    name: Terraform module
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.5
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive . ../e2e/terraform
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - run: terraform test
+
+  workflow-safety:
+    name: Workflow safety
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx run --spec actionlint-py==1.7.12.25 actionlint -color
+      - run: pipx run zizmor==1.16.3 --offline --min-severity medium .github
+
+  build:
+    name: Build the site
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # SITE_RUNNER_LABEL names the District's own runner. Without it, GitHub's machines do the build.
+    runs-on: ${{ github.event_name != 'pull_request' && vars.SITE_RUNNER_LABEL || 'ubuntu-24.04' }}
+    # For OSM_CLIENT_ID. Pull requests use no environment, so they can't read its settings: they build with a placeholder
+    # ID, which the fake OSM accepts and the deploy job refuses.
+    environment:
+      name: ${{ github.event_name != 'pull_request' && (inputs.environment || 'test') || '' }}
+      deployment: false
+    outputs:
+      osm-client-id: ${{ vars.OSM_CLIENT_ID || 'not-configured' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          fontawesome-token: ${{ secrets.FONTAWESOME_NPM_TOKEN }}
+      - name: Build
+        env:
+          NEXT_PUBLIC_CLIENT_ID: ${{ vars.OSM_CLIENT_ID || 'not-configured' }}
+        run: scripts/build-site.sh "$TARGET"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-${{ env.TARGET }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+
+  e2e:
+    name: End-to-end tests on the built site
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          fontawesome-token: ${{ secrets.FONTAWESOME_NPM_TOKEN }}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.15.5
+          terraform_wrapper: false
+      - run: yarn playwright install --with-deps chromium
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-${{ env.TARGET }}
+          path: out/
+      - name: Test against Moto and the fake OSM
+        env:
+          E2E_SITE_DIR: out
+          E2E_ENV_FILE: deploy/${{ env.TARGET }}.env
+          NEXT_PUBLIC_CLIENT_ID: ${{ needs.build.outputs.osm-client-id }}
+        run: yarn e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  deploy:
+    name: Deploy to ${{ inputs.environment || 'test' }}
+    needs: [checks, terraform, workflow-safety, build, e2e]
+    # SITE_DEPLOY_ENABLED stays unset while the Equity stack is disabled in DistrictInfrastructure.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.SITE_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment || 'test' }}
+    permissions:
+      contents: read
+      id-token: write # to assume the AWS deploy role
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-${{ env.TARGET }}
+          path: out/
+      - name: The build has a real OSM client ID
+        run: |
+          if grep -rqF "not-configured" out/_next/static; then
+            echo "::error::Set the OSM_CLIENT_ID variable on the $TARGET environment, then run this again."
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: eu-west-1
+      - name: Upload to S3 and invalidate CloudFront
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+        run: scripts/deploy-site.sh
