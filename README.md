@@ -1,41 +1,89 @@
 # Equity Audit
 
-Letchworth, Baldock & Ashwell Scouts' equity audit: a [Next.js](https://nextjs.org) app that reads section
-data from Online Scout Manager (OSM), reduces it to ages and postcodes in the browser, and submits the result to District.
+A web application for [Letchworth, Baldock & Ashwell (LBD) District Scouts](https://lbd.org.uk). It collects members' postcodes
+and ages from Online Scout Manager (OSM) so the District can compare them with the public
+[Index of Multiple Deprivation (IMD)](https://www.gov.uk/government/statistics/english-indices-of-deprivation-2019), and see
+whether Scouting reaches children and young people in lower-income households.
 
-**Member data must stay in the browser.** The audit (`src/components/Audit`) is loaded client-side only, through
-`AuditLoader.tsx`. Don't move its OSM requests into server components, route handlers or server actions.
+- [How it works](#how-it-works)
+- [What is sent to District](#what-is-sent-to-district)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [End-to-end tests](#end-to-end-tests)
+- [Project structure](#project-structure)
+- [Backend and deployment](#backend-and-deployment)
+- [Contributing](#contributing)
 
-## Setup
+## How it works
 
-The icons come from a private Font Awesome registry. Create `.env.yarn` (gitignored) containing:
+1. **Log in:** a section leader logs in to [OSM](https://www.onlinescoutmanager.co.uk) using OAuth 2.0 with PKCE.
+2. **Fetch:** the app requests the member records for the section and term they choose.
+3. **Process:** the browser extracts postcodes, preferring the member's own address over a contact's, and drops the rest.
+4. **Review:** the leader sees what will be shared and can leave members out. Adults and young leaders are excluded.
+5. **Submit:** the reduced data goes to the District backend, which checks it against a schema and stores it.
+
+```
+OSM ──► authenticate.ts ──► osm-data.ts ──► district-data.ts ──► District backend
+        log in              reduce to        submit
+                            postcodes/ages
+```
+
+**Member records must only be processed in the browser.** The audit is loaded client-side only, through `AuditLoader.tsx`.
+Don't move its OSM requests into server components, route handlers or server actions. OSM's responses are relayed to the
+browser through the District's API Gateway, which doesn't store them.
+
+## What is sent to District
+
+| Sent | Not sent |
+| --- | --- |
+| Each included member's OSM member ID, age in years and months, and postcodes | Member names, dates of birth and other contact details |
+| Group and section names, IDs and section type | The selected term |
+| The leader's name, email address and OSM user ID | Members the leader leaves out |
+
+This data is pseudonymous rather than anonymous: someone with access to the section in OSM could match a member ID to a person.
+
+## Getting started
+
+You need Node.js 22.22.2 or later (or 24.15+, 26+) with [Corepack](https://github.com/nodejs/corepack), and a token for the private Font Awesome
+registry, which the District IT lead can provide. Put the token in `.env.yarn`, which is gitignored:
 
 ```
 FONTAWESOME_NPM_TOKEN=<token>
 ```
 
-Then install with the Yarn version pinned in `package.json`:
+Then install and start the app:
 
 ```
 corepack yarn install
+corepack yarn dev
 ```
-
-## Scripts
 
 | Command | Purpose |
 | --- | --- |
 | `corepack yarn dev` | Development server on http://localhost:3000 |
 | `corepack yarn build` | Static production build, written to `out/` |
-| `corepack yarn test` | Tests (Vitest) |
-| `corepack yarn e2e` | End-to-end tests (see below) |
+| `corepack yarn test` | Unit tests (Vitest) |
+| `corepack yarn e2e` | [End-to-end tests](#end-to-end-tests) |
 | `corepack yarn e2e:serve` | The end-to-end stack on http://localhost:3100, to click through by hand |
 | `corepack yarn typecheck` | TypeScript |
 | `corepack yarn lint` | ESLint |
 
+To work on the audit itself, `e2e:serve` is the easiest way in: it needs no OSM account or District backend.
+
 ## Configuration
 
-The `NEXT_PUBLIC_*` values in `.env` are built into the browser bundle, so they must never hold secrets. Override them
-for production in `.env.production` or the build environment.
+Defaults are in `.env`. Override them in `.env.local` for development, or in `.env.production` or the build environment for
+production. These values are built into the browser bundle, so they must never hold secrets.
+
+| Variable | Description |
+| --- | --- |
+| `NEXT_PUBLIC_MANIFEST_URL` | District auth endpoint, which serves OSM's discovery document |
+| `NEXT_PUBLIC_ISSUER_URL` | OAuth issuer (OSM) |
+| `NEXT_PUBLIC_CLIENT_ID` | OSM OAuth client ID |
+| `NEXT_PUBLIC_REDIRECT_URI` | Where OSM returns to after login; must be registered with OSM |
+| `NEXT_PUBLIC_SCOPE` | OAuth scopes, e.g. `section:member:read` |
+| `NEXT_PUBLIC_DATA_URL` | District endpoint that relays OSM member records |
+| `NEXT_PUBLIC_SUBMIT_URL` | District data submission endpoint |
 
 ## End-to-end tests
 
@@ -57,9 +105,33 @@ permissions aren't enforced, so still review a real `terraform plan` before depl
 When using `e2e:serve` by hand, first open https://localhost:4444 and https://localhost:4443 and accept the throwaway
 certificate, or the audit section will say the service is unavailable.
 
-## Backend
+## Project structure
 
-The sign-in, data and submission endpoints under `https://lbd.org.uk/equity` are defined by the Terraform module in
+| Path | Contents |
+| --- | --- |
+| `src/app/` | Next.js layout, page and global styles |
+| `src/components/Audit/AuditLoader.tsx` | Loads the audit in the browser, and handles the backend being down |
+| `src/components/Audit/OsmAudit.tsx` | Main audit workflow |
+| `src/components/Audit/authenticate.ts` | OAuth login and access token |
+| `src/components/Audit/osm-data.ts` | Fetches member records and extracts postcodes |
+| `src/components/Audit/district-data.ts` | Submits the reduced data |
+| `src/components/` | The other page sections, layout and theme |
+| `src/utilities.ts` | Shared helpers (cookies, type guards, JSON types) |
+| `terraform/` | The backend, as a Terraform module |
+| `e2e/` | End-to-end tests and the local backend |
+
+## Backend and deployment
+
+The login, data and submission endpoints under `https://lbd.org.uk/equity` are defined by the Terraform module in
 [`terraform/`](terraform/README.md). DistrictInfrastructure deploys it from this repository by git tag, and also owns the
-S3/CloudFront hosting. While that stack is disabled, the page still loads but the audit section says the service is
-unavailable. The API only accepts browser requests from the origins passed to the module, including `http://localhost:3000`.
+S3/CloudFront hosting that serves the contents of `out/`. While that stack is disabled, the page still loads but the audit
+section says the service is unavailable. The API only accepts browser requests from the origins passed to the module,
+including `http://localhost:3000`.
+
+## Contributing
+
+1. Create a branch, or fork the repository and create one there.
+2. Make your changes, and check that `test`, `e2e`, `typecheck` and `lint` pass.
+3. Open a pull request against `main` that describes the change.
+
+For questions or development credentials, contact the District IT lead.
